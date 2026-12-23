@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Engineering AI Automation</title>
+<style>
+:root{color-scheme:light;--bg:#eef2f4;--sheet:#fff;--ink:#14232e;--line:#8a9aa6;--dim:#1256a8;--bad:#a32020}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0f1a23;--sheet:#172530;--ink:#e3edf3;--line:#607585;--dim:#7db8ff;--bad:#ff8d85}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "IBM Plex Sans","Ubuntu",sans-serif}
+main{max-width:46rem;margin:2rem auto;padding:1.5rem;background:var(--sheet);border:2px solid var(--ink)}
+h1{font-size:1.4rem;margin:0 0 1rem}
+svg{width:100%;height:auto;fill:none;stroke:var(--ink);stroke-width:2}
+svg text{fill:var(--dim);stroke:none;font-size:15px;text-anchor:middle}
+form{display:flex;flex-wrap:wrap;gap:1rem;align-items:end;border-top:1px solid var(--line);padding-top:1rem}
+label{display:grid;flex:1 1 8rem}
+input,button{font:inherit;padding:.5rem;border:1px solid var(--line);background:var(--sheet);color:var(--ink)}
+button{background:var(--ink);color:var(--sheet);cursor:pointer}
+button:disabled{opacity:.5;cursor:wait}
+a{color:var(--dim)}
+.bad{color:var(--bad)}
+</style>
+</head>
+<body>
+<main>
+<h1>Create a box model</h1>
+<svg viewBox="0 0 420 230" role="img" aria-label="Box with its dimensions">
+  <path d="M70 80h220v100H70zM70 80l60-45h220l-60 45M350 35v100l-60 45"/>
+  <text id="tl" x="180" y="205"></text>
+  <text id="tw" x="370" y="175"></text>
+  <text id="th" x="35" y="135"></text>
+</svg>
+<form id="form">
+  <label>Length (mm)<input name="length_mm" type="number" step="any" min="0.001" value="100" required></label>
+  <label>Width (mm)<input name="width_mm" type="number" step="any" min="0.001" value="50" required></label>
+  <label>Height (mm)<input name="height_mm" type="number" step="any" min="0.001" value="20" required></label>
+  <button id="go">Create model</button>
+</form>
+<p id="status" role="status"></p>
+<ul id="files"></ul>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const form = $("form");
+function draw() {
+  $("tl").textContent = "L " + form.length_mm.value;
+  $("tw").textContent = "W " + form.width_mm.value;
+  $("th").textContent = "H " + form.height_mm.value;
+}
+function show(text, bad) { $("status").textContent = text; $("status").className = bad ? "bad" : ""; }
+async function api(url, options) {
+  const r = await fetch(url, options);
+  if (!r.ok) throw new Error("Server returned " + r.status);
+  return r.json();
+}
+form.addEventListener("input", draw);
+form.addEventListener("submit", async e => {
+  e.preventDefault();
+  const body = Object.fromEntries([...new FormData(form)].map(([k, v]) => [k, Number(v)]));
+  $("go").disabled = true;
+  $("files").replaceChildren();
+  show("Sending job");
+  try {
+    let job = await api("/jobs/box", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+    while (job.status === "queued" || job.status === "running") {
+      show("Job " + job.status);
+      await new Promise(done => setTimeout(done, 1000));
+      job = await api("/jobs/" + job.job_id);
+    }
+    if (job.status !== "success") return show("Job failed: " + job.error, true);
+    show("Model created");
+    for (const name of job.files) {
+      const a = document.createElement("a");
+      a.href = "/jobs/" + job.job_id + "/files/" + encodeURIComponent(name);
+      a.textContent = "Download " + name;
+      const li = document.createElement("li");
+      li.append(a);
+      $("files").append(li);
+    }
+  } catch (err) {
+    show(err.message + ". Check that the server is running, then try again.", true);
+  } finally {
+    $("go").disabled = false;
+  }
+});
+draw();
+</script>
+</body>
+</html>

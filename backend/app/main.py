@@ -84,3 +84,8 @@ def download_file(job_id: uuid.UUID, name: str) -> FileResponse:
     if name not in job["files"] or path.parent != job_dir or not path.is_file():
         raise HTTPException(404, "File not found")
     return FileResponse(path, filename=name)
+
+
+@app.get("/", include_in_schema=False)
+def web_page() -> FileResponse:
+    return FileResponse(BACKEND_DIR.parent / "frontend" / "index.html")
