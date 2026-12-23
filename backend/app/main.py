@@ -10,6 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
@@ -72,3 +73,14 @@ def get_job(job_id: uuid.UUID) -> dict:
     if not path.is_file():
         raise HTTPException(404, "Job not found")
     return json.loads(path.read_text())
+
+
+@app.get("/jobs/{job_id}/files/{name}")
+def download_file(job_id: uuid.UUID, name: str) -> FileResponse:
+    job = get_job(job_id)
+    job_dir = (JOBS_DIR / str(job_id)).resolve()
+    path = (job_dir / name).resolve()
+    # Serve only files the job reported, and only from inside its own folder.
+    if name not in job["files"] or path.parent != job_dir or not path.is_file():
+        raise HTTPException(404, "File not found")
+    return FileResponse(path, filename=name)
